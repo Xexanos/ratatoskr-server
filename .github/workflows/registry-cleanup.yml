@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Delete testing-* images older than the retention window
-        uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1.2.2
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           owner: ${{ github.repository_owner }}
           package: ratatoskr-server-testing
