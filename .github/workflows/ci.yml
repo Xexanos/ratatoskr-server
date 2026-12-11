@@ -144,7 +144,7 @@ jobs:
             echo "::notice::contract major $base -> $head: breaking changes are expected at a major cut, skipping the oasdiff breaking check"
           fi
       - if: steps.contract-major.outputs.base == steps.contract-major.outputs.head
-        uses: oasdiff/oasdiff-action/breaking@14ca7009a63c417dfe27b7c44359c4bcccaf8eee # v0.2.1
+        uses: oasdiff/oasdiff-action/breaking@4f50425ca28af94d3ece0bd23d5a59bc321eacd8 # v0.2.4
         with:
           base: "origin/${{ github.base_ref }}:contract/openapi.yaml"
           revision: "HEAD:contract/openapi.yaml"
