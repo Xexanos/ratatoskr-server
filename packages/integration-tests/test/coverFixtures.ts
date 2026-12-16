@@ -18,14 +18,14 @@ function pngChunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([length, typeAndData, checksum])
 }
 
-// A solid black 8-bit RGB PNG.
-export function solidPng({ width, height }: ImageSize): Buffer {
+// A single-color 8-bit PNG: opaque black RGB, or fully transparent RGBA.
+export function solidPng({ width, height }: ImageSize, { transparent = false } = {}): Buffer {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(width, 0)
   header.writeUInt32BE(height, 4)
   header[8] = 8 // bit depth
-  header[9] = 2 // color type: RGB
-  const scanlines = Buffer.alloc(height * (1 + width * 3)) // filter byte + pixels, all zero
+  header[9] = transparent ? 6 : 2 // color type: RGBA or RGB
+  const scanlines = Buffer.alloc(height * (1 + width * (transparent ? 4 : 3))) // filter byte + pixels, all zero
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pngChunk('IHDR', header),
@@ -34,10 +34,13 @@ export function solidPng({ width, height }: ImageSize): Buffer {
   ])
 }
 
-// The size of a lossy WebP, which is what ABS's scaler answers a client that accepts any image type.
-// Throws on anything else, so a change of upstream format reads as that and not as a wrong size.
+// The size of a WebP as ABS's scaler writes it. Read here independently of the server's own reader, so
+// the test does not grade the server with the server's code. Throws on anything else, so a change of
+// upstream format reads as that and not as a wrong size.
 export function webpSize(image: Buffer): ImageSize {
   const container = `${image.toString('latin1', 0, 4)}${image.toString('latin1', 8, 16)}`
+  // Artwork with transparency comes in the extended container: 24-bit dimensions, stored minus one.
+  if (container === 'RIFFWEBPVP8X') return { width: image.readUIntLE(24, 3) + 1, height: image.readUIntLE(27, 3) + 1 }
   if (container !== 'RIFFWEBPVP8 ') {
     throw new Error(`expected a lossy WebP, got header ${image.toString('hex', 0, 16)}`)
   }

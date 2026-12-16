@@ -1,3 +1,4 @@
+import { webpSize, widthForHeight } from './coverSize.js'
 import { decodeCursor, encodeCursor } from './cursor.js'
 import { AbsAuthError, AbsNotFoundError, AbsUpstreamError, ItemNotPlayableError } from './errors.js'
 import {
@@ -199,18 +200,36 @@ export class AbsClient {
   // Proxy the item's cover image from ABS (GET /api/items/{id}/cover). Forwarding the caller's token
   // both fetches the image and proves the token is valid (SPEC section 8: validity is proven by the
   // upstream ABS call), which is why this route can declare 401/404 like the other library calls.
-  // Scaling and the resized-variant cache both live upstream. `size` goes out as ABS's `width` and
-  // never as its `height`: a missing width defaults to 400 over there, and ABS scales to exactly
-  // width x height when it has both, so a height on its own stretches every cover. A width on its
-  // own is the one request whose other side follows the aspect ratio.
-  // Unlike getJson the body is binary, so this parses no JSON: it reads the raw bytes and the upstream
-  // content type off the request() core's unconsumed success response.
+  // Scaling and the resized-variant cache both live upstream.
   // Deliberately no cache-header forwarding (issue #100): ABS sends none on this path (its
   // CacheManager sets only Content-Type unless the request carries the ABS web client's `?ts=`
   // cache buster, which this proxy never sends), and the only client caches independently of HTTP
   // headers — do not "fix" the forwarding back in.
-  async getItemCover(token: string, itemId: string, size: number | undefined): Promise<CoverImage> {
-    const query = size !== undefined ? `?width=${encodeURIComponent(String(size))}` : ''
+  //
+  // `height` cannot simply go out as ABS's own `height`: a missing width defaults to 400 over there,
+  // and ABS scales to exactly width x height when it has both, which distorts every cover. Only a
+  // width on its own keeps the aspect ratio. So the first request uses `height` as the width, which
+  // is already right for square artwork, and its result gives away the shape of anything else for a
+  // second request at the width that meets the height.
+  async getItemCover(token: string, itemId: string, height: number | undefined): Promise<CoverImage> {
+    if (height === undefined) return this.fetchCover(token, itemId, '')
+
+    const cover = await this.fetchCoverOfWidth(token, itemId, height)
+    const size = webpSize(cover.body)
+    if (size === undefined) throw new AbsUpstreamError('Audiobookshelf returned an unreadable cover')
+    if (size.height === height) return cover
+    const width = widthForHeight(size, height)
+    return width === height ? cover : this.fetchCoverOfWidth(token, itemId, width)
+  }
+
+  // WebP is what ABS picks for this client anyway; naming it keeps the size readable by webpSize.
+  private fetchCoverOfWidth(token: string, itemId: string, width: number): Promise<CoverImage> {
+    return this.fetchCover(token, itemId, `?width=${width}&format=webp`)
+  }
+
+  // Unlike getJson the body is binary, so this parses no JSON: it reads the raw bytes and the upstream
+  // content type off the request() core's unconsumed success response.
+  private async fetchCover(token: string, itemId: string, query: string): Promise<CoverImage> {
     const result = await this.request(`/api/items/${encodeURIComponent(itemId)}/cover${query}`, {
       headers: { authorization: `Bearer ${token}` },
     })

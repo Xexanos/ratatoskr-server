@@ -154,7 +154,7 @@ describe.skipIf(abs === null)(`live Audiobookshelf integration [${abs?.imageLabe
 
   // Only a real ABS can show this: its scaler stretches the artwork unless asked the right way, and a
   // fetch stub answers whatever the test told it to.
-  describe('GET /v2/library/items/{itemId}/cover scales without distorting', () => {
+  describe('GET /v2/library/items/{itemId}/cover scales to the requested height without distorting', () => {
     const coverEndpoint = () => `${abs!.absBase}/api/items/${encodeURIComponent(seededItemId)}/cover`
     const adminHeader = () => ({ authorization: `Bearer ${abs!.adminToken}` })
 
@@ -165,12 +165,13 @@ describe.skipIf(abs === null)(`live Audiobookshelf integration [${abs?.imageLabe
     })
 
     it.each([
-      { shape: 'square', original: { width: 1200, height: 1200 }, scaled: { width: 256, height: 256 } },
-      { shape: 'portrait', original: { width: 800, height: 1200 }, scaled: { width: 256, height: 384 } },
-      { shape: 'landscape', original: { width: 1200, height: 600 }, scaled: { width: 256, height: 128 } },
-    ])('keeps the aspect ratio of a $shape cover', async ({ original, scaled }) => {
+      { shape: 'square', original: { width: 1200, height: 1200 }, transparent: false },
+      { shape: 'portrait', original: { width: 800, height: 1200 }, transparent: false },
+      { shape: 'landscape', original: { width: 1200, height: 600 }, transparent: false },
+      { shape: 'transparent portrait', original: { width: 800, height: 1200 }, transparent: true },
+    ])('returns a $shape cover no taller than h, in its own aspect ratio', async ({ original, transparent }) => {
       const form = new FormData()
-      form.append('cover', new Blob([new Uint8Array(solidPng(original))], { type: 'image/png' }), 'cover.png')
+      form.append('cover', new Blob([new Uint8Array(solidPng(original, { transparent }))], { type: 'image/png' }), 'cover.png')
       const upload = await fetch(coverEndpoint(), { method: 'POST', headers: adminHeader(), body: form })
       expect(upload.ok).toBe(true)
 
@@ -178,7 +179,13 @@ describe.skipIf(abs === null)(`live Audiobookshelf integration [${abs?.imageLabe
         headers: { authorization: `Bearer ${v2Token}` },
       })
       expect(res.status).toBe(200)
-      expect(webpSize(Buffer.from(await res.arrayBuffer()))).toEqual(scaled)
+      const scaled = webpSize(Buffer.from(await res.arrayBuffer()))
+      expect(scaled.height).toBeLessThanOrEqual(256)
+      // At most a rounding pixel short: a cover much smaller than asked for would look blurry.
+      expect(scaled.height).toBeGreaterThanOrEqual(255)
+      // Within the pixel that rounding to whole numbers can cost.
+      const exactWidth = (scaled.height * original.width) / original.height
+      expect(Math.abs(scaled.width - exactWidth)).toBeLessThanOrEqual(1)
     })
   })
 

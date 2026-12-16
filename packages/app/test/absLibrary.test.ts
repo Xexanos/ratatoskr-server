@@ -3,6 +3,7 @@ import { AbsClient } from '../src/abs/client.js'
 import { AbsAuthError, AbsNotFoundError, AbsUpstreamError } from '../src/abs/errors.js'
 import { decodeCursor } from '../src/abs/cursor.js'
 import { firstCall } from './helpers/mockCalls.js'
+import { webpHeader } from './helpers/webp.js'
 
 const BASE = 'http://abs.invalid'
 
@@ -396,7 +397,7 @@ describe('AbsClient library projection', () => {
       return fetchMock
     }
 
-    it('returns the bytes and content type, ignoring upstream cache headers, forwarding the token and size', async () => {
+    it('returns the bytes and content type, ignoring upstream cache headers, forwarding the token', async () => {
       const bytes = Uint8Array.from([1, 2, 3, 4])
       // Even if ABS ever sent cache headers on this path (today it does not), they are
       // deliberately not part of the CoverImage — the proxy owns its own contract.
@@ -411,24 +412,55 @@ describe('AbsClient library projection', () => {
           },
         }),
       )
-      const cover = await new AbsClient(BASE).getItemCover('tok', 'li_1', 240)
+      const cover = await new AbsClient(BASE).getItemCover('tok', 'li_1', undefined)
 
       expect(cover.contentType).toBe('image/png')
       expect(cover.body).toBeInstanceOf(Buffer)
       expect(Uint8Array.from(cover.body)).toEqual(bytes)
       expect(cover).not.toHaveProperty('cacheHeaders')
-      const url = firstCall(fetchMock)[0]
-      expect(url).toBe(`${BASE}/api/items/li_1/cover?width=240`)
       const init = firstCall(fetchMock)[1] as RequestInit
       expect((init.headers as Record<string, string>).authorization).toBe('Bearer tok')
     })
 
-    it('omits the size query when none is given and falls back to image/jpeg', async () => {
+    it('asks for no scaling when no height is given and falls back to image/jpeg', async () => {
       const fetchMock = stubCover(new Response(Uint8Array.from([9]), { status: 200 }))
       const cover = await new AbsClient(BASE).getItemCover('tok', 'li_1', undefined)
 
       expect(firstCall(fetchMock)[0]).toBe(`${BASE}/api/items/li_1/cover`)
       expect(cover.contentType).toBe('image/jpeg')
+    })
+
+    // Answers like ABS's scaler: the requested width, and the height that follows from the artwork.
+    function stubScaler(original: { width: number; height: number }) {
+      const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
+        const width = Number(new URL(url).searchParams.get('width'))
+        const height = Math.round((width * original.height) / original.width)
+        return Promise.resolve(new Response(new Uint8Array(webpHeader({ width, height })), { status: 200 }))
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      return fetchMock
+    }
+
+    it.each([
+      { shape: 'square', original: { width: 1200, height: 1200 }, widths: [256] },
+      // A pixel short at the first attempt, and the width worked out from that is the same again.
+      { shape: 'almost square', original: { width: 500, height: 499 }, widths: [256] },
+      { shape: 'portrait', original: { width: 800, height: 1200 }, widths: [256, 170] },
+      { shape: 'landscape', original: { width: 1200, height: 600 }, widths: [256, 510] },
+    ])('asks for the width that makes a $shape cover as tall as requested', async ({ original, widths }) => {
+      const fetchMock = stubScaler(original)
+      const cover = await new AbsClient(BASE).getItemCover('tok', 'li_1', 256)
+
+      // Never ABS's own `height`, which distorts.
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(
+        widths.map((width) => `${BASE}/api/items/li_1/cover?width=${width}&format=webp`),
+      )
+      expect(cover.body.readUInt16LE(26)).toBe(widths.at(-1))
+    })
+
+    it('maps a scaled cover it cannot read to AbsUpstreamError', async () => {
+      stubCover(new Response(null, { status: 204 }))
+      await expect(new AbsClient(BASE).getItemCover('tok', 'li_1', 256)).rejects.toBeInstanceOf(AbsUpstreamError)
     })
 
     it('maps a missing cover to AbsNotFoundError', async () => {
