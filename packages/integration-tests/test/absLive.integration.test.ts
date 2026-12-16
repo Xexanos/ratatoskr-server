@@ -12,6 +12,7 @@ import {
   type SpawnedServer,
 } from './helpers.js'
 import { absLogin, createAbsUser, createStreamerApiKey } from './absSeed.js'
+import { solidPng, webpSize } from './coverFixtures.js'
 
 // Live-Audiobookshelf integration (SPEC section 15). The abs/ client is otherwise only exercised
 // against fetch stubs, which verify our own parsing but not that our request/response shapes match
@@ -149,6 +150,43 @@ describe.skipIf(abs === null)(`live Audiobookshelf integration [${abs?.imageLabe
 
     const seeded = body.items.find((item) => item.id === seededItemId)
     expect(seeded?.progress).toEqual({ positionSeconds: 12.5, isFinished: false })
+  })
+
+  // Only a real ABS can show this: its scaler stretches the artwork unless asked the right way, and a
+  // fetch stub answers whatever the test told it to.
+  describe('GET /v2/library/items/{itemId}/cover scales to the requested height without distorting', () => {
+    const coverEndpoint = () => `${abs!.absBase}/api/items/${encodeURIComponent(seededItemId)}/cover`
+    const adminHeader = () => ({ authorization: `Bearer ${abs!.adminToken}` })
+
+    // The item is shared with the other test files, so it goes back to being coverless.
+    afterAll(async () => {
+      const res = await fetch(coverEndpoint(), { method: 'DELETE', headers: adminHeader() })
+      expect(res.ok).toBe(true)
+    })
+
+    it.each([
+      { shape: 'square', original: { width: 1200, height: 1200 }, transparent: false },
+      { shape: 'portrait', original: { width: 800, height: 1200 }, transparent: false },
+      { shape: 'landscape', original: { width: 1200, height: 600 }, transparent: false },
+      { shape: 'transparent portrait', original: { width: 800, height: 1200 }, transparent: true },
+    ])('returns a $shape cover no taller than h, in its own aspect ratio', async ({ original, transparent }) => {
+      const form = new FormData()
+      form.append('cover', new Blob([new Uint8Array(solidPng(original, { transparent }))], { type: 'image/png' }), 'cover.png')
+      const upload = await fetch(coverEndpoint(), { method: 'POST', headers: adminHeader(), body: form })
+      expect(upload.ok).toBe(true)
+
+      const res = await fetch(`${serverBase}/v2/library/items/${encodeURIComponent(seededItemId)}/cover?h=256`, {
+        headers: { authorization: `Bearer ${v2Token}` },
+      })
+      expect(res.status).toBe(200)
+      const scaled = webpSize(Buffer.from(await res.arrayBuffer()))
+      expect(scaled.height).toBeLessThanOrEqual(256)
+      // At most a rounding pixel short: a cover much smaller than asked for would look blurry.
+      expect(scaled.height).toBeGreaterThanOrEqual(255)
+      // Within the pixel that rounding to whole numbers can cost.
+      const exactWidth = (scaled.height * original.width) / original.height
+      expect(Math.abs(scaled.width - exactWidth)).toBeLessThanOrEqual(1)
+    })
   })
 
   // The /v2 auth model against a real ABS. Three things here a fetch stub cannot establish: that
