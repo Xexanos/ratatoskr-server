@@ -199,15 +199,18 @@ export class AbsClient {
   // Proxy the item's cover image from ABS (GET /api/items/{id}/cover). Forwarding the caller's token
   // both fetches the image and proves the token is valid (SPEC section 8: validity is proven by the
   // upstream ABS call), which is why this route can declare 401/404 like the other library calls.
-  // `height` maps to ABS's own `height` cover-resize param, so scaling and the resized-variant cache
-  // both live upstream. Unlike getJson the body is binary, so this parses no JSON: it reads the raw
-  // bytes and the upstream content type off the request() core's unconsumed success response.
+  // Scaling and the resized-variant cache both live upstream. `size` goes out as ABS's `width` and
+  // never as its `height`: a missing width defaults to 400 over there, and ABS scales to exactly
+  // width x height when it has both, so a height on its own stretches every cover. A width on its
+  // own is the one request whose other side follows the aspect ratio.
+  // Unlike getJson the body is binary, so this parses no JSON: it reads the raw bytes and the upstream
+  // content type off the request() core's unconsumed success response.
   // Deliberately no cache-header forwarding (issue #100): ABS sends none on this path (its
   // CacheManager sets only Content-Type unless the request carries the ABS web client's `?ts=`
   // cache buster, which this proxy never sends), and the only client caches independently of HTTP
   // headers — do not "fix" the forwarding back in.
-  async getItemCover(token: string, itemId: string, height: number | undefined): Promise<CoverImage> {
-    const query = height !== undefined ? `?height=${encodeURIComponent(String(height))}` : ''
+  async getItemCover(token: string, itemId: string, size: number | undefined): Promise<CoverImage> {
+    const query = size !== undefined ? `?width=${encodeURIComponent(String(size))}` : ''
     const result = await this.request(`/api/items/${encodeURIComponent(itemId)}/cover${query}`, {
       headers: { authorization: `Bearer ${token}` },
     })

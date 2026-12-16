@@ -396,7 +396,7 @@ describe('AbsClient library projection', () => {
       return fetchMock
     }
 
-    it('returns the bytes and content type, ignoring upstream cache headers, forwarding the token and height', async () => {
+    it('returns the bytes and content type, ignoring upstream cache headers, forwarding the token and size', async () => {
       const bytes = Uint8Array.from([1, 2, 3, 4])
       // Even if ABS ever sent cache headers on this path (today it does not), they are
       // deliberately not part of the CoverImage — the proxy owns its own contract.
@@ -418,12 +418,12 @@ describe('AbsClient library projection', () => {
       expect(Uint8Array.from(cover.body)).toEqual(bytes)
       expect(cover).not.toHaveProperty('cacheHeaders')
       const url = firstCall(fetchMock)[0]
-      expect(url).toBe(`${BASE}/api/items/li_1/cover?height=240`)
+      expect(url).toBe(`${BASE}/api/items/li_1/cover?width=240`)
       const init = firstCall(fetchMock)[1] as RequestInit
       expect((init.headers as Record<string, string>).authorization).toBe('Bearer tok')
     })
 
-    it('omits the height query when none is given and falls back to image/jpeg', async () => {
+    it('omits the size query when none is given and falls back to image/jpeg', async () => {
       const fetchMock = stubCover(new Response(Uint8Array.from([9]), { status: 200 }))
       const cover = await new AbsClient(BASE).getItemCover('tok', 'li_1', undefined)
 

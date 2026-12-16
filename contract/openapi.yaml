@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Ratatoskr API
-  version: 2.1.0
+  version: 2.1.1
   description: |
     Ratatoskr bridges an Audiobookshelf (ABS) server and Sonos speakers. This
     document describes the HTTP API that Ratatoskr's own clients (the Android app,
@@ -248,10 +248,11 @@ paths:
         clients never need Audiobookshelf credentials or direct network access to it.
         This is what `LibraryItemSummary.coverUrl` points at.
 
-        Optionally scaled: pass `h` to get a variant no taller than that many pixels.
-        Clients set `h` from the target row height times the device pixel density, so
-        low-density screens request fewer pixels. Covers are portrait, so scaling is by
-        height (the fixed list-row dimension); width follows the aspect ratio. Omitting
+        Optionally scaled: pass `h` to get a variant sized for a square tile of that many
+        pixels. Clients set `h` from the target tile height times the device pixel density,
+        so low-density screens request fewer pixels. The aspect ratio is always preserved,
+        and it is the width that is scaled to `h`: a square cover comes back exactly `h`
+        tall, a landscape cover shorter and a portrait cover taller. Omitting
         `h` returns the full-size cover (used on the now-playing screen). The server MAY
         clamp `h` to a small set of sizes and cache the result, and MAY delegate the
         scaling upstream to Audiobookshelf's own cover resizing.
@@ -261,7 +262,7 @@ paths:
         - name: h
           in: query
           required: false
-          description: Target maximum height in pixels for a scaled variant. Omit for full size.
+          description: Target tile size in pixels for a scaled variant. Omit for full size.
           schema: { type: integer, minimum: 1, maximum: 2048 }
       responses:
         "200":
