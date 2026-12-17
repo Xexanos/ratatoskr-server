@@ -8,17 +8,23 @@ updates:
       default-days: 7
     groups:
       # vitest and @vitest/* release in lockstep (@vitest/coverage-v8 pins the exact vitest
-      # version), so they must always be bumped together — including majors, which is why this
-      # group has no update-types restriction. Listed before minor-and-patch so it wins for
-      # these packages.
+      # version), so they must always be bumped together - including majors, which is why this
+      # group has no update-types restriction.
       vitest:
         patterns:
           - "vitest"
           - "@vitest/*"
+      # The exclude-patterns are load-bearing: group order does not decide membership,
+      # Dependabot's pattern specificity does, and a pattern-less group (score 500) beats a
+      # wildcard like "@vitest/*" (~100). Without the exclusion @vitest/coverage-v8 fell into
+      # this group, so its 5.x major arrived as a lone PR (#237) next to the vitest one (#235).
       minor-and-patch:
         update-types:
           - "minor"
           - "patch"
+        exclude-patterns:
+          - "vitest"
+          - "@vitest/*"
     # TypeScript 7.0 (the native Go compiler) has no stable programmatic API, so
     # openapi-typescript's generate step crashes on it (see PR #61). Deliberately scoped to
     # 7.0.x only: the ignore expires by itself when 7.1 (which brings the stable API) is
