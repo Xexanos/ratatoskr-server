@@ -14,22 +14,22 @@
     "start": "node --env-file-if-exists=../../.env dist/main.js"
   },
   "dependencies": {
-    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/rate-limit": "^11.3.1",
     "@ratatoskr/contract": "workspace:*",
     "@ratatoskr/position": "workspace:*",
     "@svrooij/sonos": "^2.7.0",
-    "fast-xml-parser": "^5.12.1",
-    "fastify": "^5.12.8",
+    "fast-xml-parser": "^5.12.2",
+    "fastify": "^5.12.10",
     "fastify-openapi-glue": "^4.13.0",
     "undici": "^8.14.1"
   },
   "devDependencies": {
-    "@fastify/response-validation": "^3.0.5",
+    "@fastify/response-validation": "^3.0.6",
     "@ratatoskr/fake-sonos": "workspace:*",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "ajv": "^8.17.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
